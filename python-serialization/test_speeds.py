@@ -15,7 +15,7 @@ import json
 
 import cPickle
 import pickle
-
+import functools
 import msgpack
 
 from thrift.transport.TTransport import TMemoryBuffer
@@ -29,19 +29,12 @@ except ImportError:
     os.system("mv gen-py thriftobj")
     from thriftobj.Tweet.ttypes import Tweet as ThriftTweet
 
-class Tweet(object):
-    def __init__(self, text=None, userId=None, timestamp=None, location=None):
-        self.text = text
-        self.userId = userId
-        self.timestamp = timestamp
-        self.location = location
-
-def jsonableTweet(self):
-        return {'text' : self.text,
-                'userId' : self.userId,
-                'timestamp' : self.timestamp,
-                'location' : self.location}
-
+def makeTweet(text=None, userId=None, timestamp=None, location=None):
+    return {'text' : text,
+            'userId' : userId,
+            'timestamp' : timestamp,
+            'location' : location}
+                
 def thriftDumps(tweet, ProtocolClass=TBinaryProtocolAccelerated):
     buf = TMemoryBuffer()
     protocol = ProtocolClass(buf)
@@ -61,23 +54,22 @@ def randomString(length):
 
 def runTests():
     print "generating data"
-    data = [Tweet(randomString(random.randint(10,140)),
-                    randomString(random.randint(5, 20)),
-                    int(time.time()),
-                    randomString(random.randint(10, 30)))
-                for x in xrange(100000)]
-
-    jsondata = [jsonableTweet(d) for d in data]
-    thriftdata = [ThriftTweet(d.text, d.userId, d.timestamp, d.location) for d in data]
+    data = [makeTweet(randomString(random.randint(10,140)),
+                      randomString(random.randint(5, 20)),
+                      int(time.time()),
+                      randomString(random.randint(10, 30)))
+            for x in xrange(100000)]
+                
+    thriftdata = [ThriftTweet(d["text"], d["userId"], d["timestamp"], d["location"]) for d in data]
 
     minSize = numpy.average([len(d.text) + len(d.userId) + len(d.location) + 8 for d in data])
     print "generated data, size lower bound = ", minSize
 
     methods = {
-               'Pickle' : (pickle.dumps, pickle.loads, data),
-               'cPickle' : (cPickle.dumps, cPickle.loads, data),
-               'JSON' : (json.dumps, json.loads, jsondata),
-               'MessagePack' : (msgpack.packb, msgpack.unpackb, jsondata),
+               'Pickle' : (functools.partial(pickle.dumps, protocol=pickle.HIGHEST_PROTOCOL), pickle.loads, data),
+               'cPickle' : (functools.partial(cPickle.dumps, protocol=cPickle.HIGHEST_PROTOCOL), cPickle.loads, data),
+               'JSON' : (json.dumps, json.loads, data),
+               'MessagePack' : (msgpack.packb, msgpack.unpackb, data),
                'Thrift' : (thriftDumps, thriftLoads, thriftdata),
                }
      
